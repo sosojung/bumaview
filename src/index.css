@@ -191,6 +191,7 @@
 
   body {
     line-height: inherit;
+    overflow-y: scroll;
   }
 
   hr {

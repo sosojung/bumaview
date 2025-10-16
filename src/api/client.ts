@@ -120,9 +120,10 @@ export const api = {
   /**
    * DELETE 요청
    */
-  delete: async (endpoint: string) => {
+  delete: async (endpoint: string, data?: any) => {
     return fetchAPI(endpoint, {
       method: 'DELETE',
+      body: data ? JSON.stringify(data) : undefined,
     });
   },
 

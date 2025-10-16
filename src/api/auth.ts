@@ -46,12 +46,14 @@ export async function login(email: string, password: string): Promise<LoginRespo
 export async function register(
   email: string,
   password: string,
-  name: string
+  name: string,
+  role?: 'user' | 'admin'
 ): Promise<RegisterResponse> {
   const response = await api.post('/auth/register', {
     email,
     password,
     name,
+    role: role || 'user', // role이 없으면 기본값 'user'
   });
 
   return response;

@@ -2,12 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { Header } from './components/Header';
 import { MainContent } from './components/MainContent';
 import { QuestionDetail } from './components/QuestionDetail';
+import { QuestionList } from './components/QuestionList';
 import { AdminPanel } from './components/AdminPanel';
-import { Dashboard } from './components/Dashboard';
 import { AuthModal } from './components/AuthModal';
 import { CommunityBoard } from './components/CommunityBoard';
+import { MyPage } from './components/MyPage';
 
-type ViewType = 'main' | 'detail' | 'admin' | 'dashboard' | 'community';
+type ViewType = 'main' | 'detail' | 'admin' | 'community' | 'mypage' | 'companies';
 
 interface User {
   id: string;
@@ -21,9 +22,10 @@ export default function App() {
   const [selectedQuestionId, setSelectedQuestionId] = useState<number | null>(
     null
   );
+  const [selectedCompanyId, setSelectedCompanyId] = useState<number | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     // Check for existing session
@@ -46,10 +48,7 @@ export default function App() {
   };
 
   const handleViewChange = (view: ViewType) => {
-    if (
-      (view === 'admin' && user?.role !== 'admin') ||
-      (view === 'dashboard' && !user)
-    ) {
+    if (view === 'admin' && user?.role !== 'admin') {
       setShowAuthModal(true);
       return;
     }
@@ -57,8 +56,8 @@ export default function App() {
   };
 
   const handleCompanySelect = (companyId: number) => {
-    // For now, we'll just stay on main view and let MainContent handle company filtering
-    // This could be enhanced later if needed
+    setSelectedCompanyId(companyId);
+    // 메인 뷰는 유지하되, 선택된 회사의 질문 목록을 보여줌
   };
 
   const handleQuestionSelect = (questionId: number) => {
@@ -66,13 +65,43 @@ export default function App() {
     setCurrentView('detail');
   };
 
+  const handleBackToMain = () => {
+    setSelectedCompanyId(null);
+    setCurrentView('main');
+  };
+
+  const handleDataRefresh = () => {
+    setRefreshKey(prev => prev + 1);
+  };
+
   const renderContent = () => {
+    // 회사가 선택된 경우, 해당 회사의 질문 목록을 보여줌
+    if (selectedCompanyId !== null && currentView === 'main') {
+      return (
+        <div>
+          <button
+            onClick={handleBackToMain}
+            className="mb-4 flex items-center text-blue-600 hover:text-blue-700"
+          >
+            <span className="mr-2">←</span>
+            회사 목록으로 돌아가기
+          </button>
+          <QuestionList
+            key={refreshKey}
+            companyId={selectedCompanyId}
+            onQuestionSelect={handleQuestionSelect}
+            user={user}
+          />
+        </div>
+      );
+    }
+
     switch (currentView) {
       case 'main':
         return (
           <MainContent
+            key={refreshKey}
             user={user}
-            searchQuery={searchQuery}
             onQuestionSelect={handleQuestionSelect}
             onCompanySelect={handleCompanySelect}
           />
@@ -86,11 +115,16 @@ export default function App() {
           />
         );
       case 'admin':
-        return <AdminPanel user={user} />;
-      case 'dashboard':
-        return <Dashboard user={user} />;
+        return <AdminPanel user={user} onDataChange={handleDataRefresh} />;
       case 'community':
         return <CommunityBoard user={user} />;
+      case 'mypage':
+        if (!user) {
+          setShowAuthModal(true);
+          setCurrentView('main');
+          return null;
+        }
+        return <MyPage user={user} onQuestionSelect={handleQuestionSelect} />;
       default:
         return null;
     }
@@ -104,8 +138,6 @@ export default function App() {
         onViewChange={handleViewChange}
         onLogin={() => setShowAuthModal(true)}
         onLogout={handleLogout}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
       />
 
       <main className="container mx-auto px-4 py-8">{renderContent()}</main>

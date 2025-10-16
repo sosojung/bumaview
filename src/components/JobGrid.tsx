@@ -1,16 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Briefcase, TrendingUp, Users, Calendar, Heart, Bookmark, BookmarkCheck } from 'lucide-react';
-import { ImageWithFallback } from './figma/ImageWithFallback';
+import { Briefcase, Calendar, Heart, Bookmark, BookmarkCheck } from 'lucide-react';
+import { getJobNameInKorean } from '../utils/jobMapping';
+import { getQuestions } from '../api/questions';
+import { getJobs } from '../api/user';
 
 interface Job {
-  id: string;
-  title: string;
-  category: string;
+  id: number;
+  name: string;
   question_count: number;
-  company_count: number;
-  avg_difficulty: 'easy' | 'medium' | 'hard';
-  popular_companies: string[];
-  icon: string;
 }
 
 interface Question {
@@ -32,16 +29,16 @@ interface User {
 
 interface JobGridProps {
   onQuestionSelect: (questionId: number) => void;
-  searchQuery: string;
   user: User | null;
 }
 
-export function JobGrid({ onQuestionSelect, searchQuery, user }: JobGridProps) {
+export function JobGrid({ onQuestionSelect, user }: JobGridProps) {
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [selectedJob, setSelectedJob] = useState<string | null>(null);
+  const [selectedJob, setSelectedJob] = useState<number | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loading, setLoading] = useState(true);
   const [questionsLoading, setQuestionsLoading] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     loadJobs();
@@ -55,140 +52,62 @@ export function JobGrid({ onQuestionSelect, searchQuery, user }: JobGridProps) {
 
   const loadJobs = async () => {
     setLoading(true);
-    
-    // Mock data - replace with actual API call
-    const mockJobs: Job[] = [
-      {
-        id: 'backend',
-        title: '백엔드 개발자',
-        category: '개발',
-        question_count: 245,
-        company_count: 28,
-        avg_difficulty: 'medium',
-        popular_companies: ['네이버', '카카오', '쿠팡'],
-        icon: '⚙️'
-      },
-      {
-        id: 'frontend',
-        title: '프론트엔드 개발자',
-        category: '개발',
-        question_count: 189,
-        company_count: 24,
-        avg_difficulty: 'medium',
-        popular_companies: ['토스', '당근마켓', '라인'],
-        icon: '🎨'
-      },
-      {
-        id: 'fullstack',
-        title: '풀스택 개발자',
-        category: '개발',
-        question_count: 156,
-        company_count: 18,
-        avg_difficulty: 'hard',
-        popular_companies: ['스타트업', '중소기업'],
-        icon: '🚀'
-      },
-      {
-        id: 'data-scientist',
-        title: '데이터 사이언티스트',
-        category: '데이터',
-        question_count: 134,
-        company_count: 15,
-        avg_difficulty: 'hard',
-        popular_companies: ['네이버', '카카오', '삼성'],
-        icon: '📊'
-      },
-      {
-        id: 'devops',
-        title: 'DevOps 엔지니어',
-        category: '인프라',
-        question_count: 98,
-        company_count: 12,
-        avg_difficulty: 'hard',
-        popular_companies: ['쿠팡', '배민', '토스'],
-        icon: '🔧'
-      },
-      {
-        id: 'mobile',
-        title: '모바일 개발자',
-        category: '개발',
-        question_count: 87,
-        company_count: 16,
-        avg_difficulty: 'medium',
-        popular_companies: ['카카오', '라인', '토스'],
-        icon: '📱'
-      },
-      {
-        id: 'ai-engineer',
-        title: 'AI 엔지니어',
-        category: 'AI/ML',
-        question_count: 76,
-        company_count: 9,
-        avg_difficulty: 'hard',
-        popular_companies: ['네이버', 'SK텔레콤', 'LG'],
-        icon: '🤖'
-      },
-      {
-        id: 'product-manager',
-        title: '프로덕트 매니저',
-        category: '기획',
-        question_count: 65,
-        company_count: 11,
-        avg_difficulty: 'medium',
-        popular_companies: ['토스', '당근마켓', '야놀자'],
-        icon: '💡'
-      },
-      {
-        id: 'ui-ux',
-        title: 'UI/UX 디자이너',
-        category: '디자인',
-        question_count: 54,
-        company_count: 13,
-        avg_difficulty: 'easy',
-        popular_companies: ['카카오', '토스', '네이버'],
-        icon: '🎯'
-      }
-    ];
 
-    setTimeout(() => {
-      setJobs(mockJobs);
+    try {
+      // 실제 API 호출
+      const response = await getJobs();
+
+      // 각 직무별 질문 수를 가져오기
+      const jobsWithCounts = await Promise.all(
+        response.jobs.map(async (job) => {
+          try {
+            const questionsResponse = await getQuestions({
+              job_id: job.id,
+              page: 1,
+              limit: 1 // 개수만 확인하므로 1개만 요청
+            });
+            return {
+              id: job.id,
+              name: job.name,
+              question_count: questionsResponse.total
+            };
+          } catch (error) {
+            console.error(`직무 ${job.name} 질문 수 조회 실패:`, error);
+            return {
+              id: job.id,
+              name: job.name,
+              question_count: 0
+            };
+          }
+        })
+      );
+
+      setJobs(jobsWithCounts);
+    } catch (error) {
+      console.error('직무 목록 로드 실패:', error);
+      setJobs([]);
+    } finally {
       setLoading(false);
-    }, 500);
+    }
   };
 
-  const loadQuestionsByJob = async (jobId: string) => {
+  const loadQuestionsByJob = async (jobId: number) => {
     setQuestionsLoading(true);
-    
-    // Mock data - replace with actual API call
-    const mockQuestions: Question[] = [
-      {
-        id: 1,
-        company_name: '네이버',
-        job_title: '백엔드 개발자',
-        question_text: 'Spring Boot와 Spring Framework의 차이점을 설명해주세요.',
-        difficulty: 'medium',
-        likes_count: 24,
-        is_liked: false,
-        is_bookmarked: false,
-        created_at: '2024-01-15'
-      },
-      {
-        id: 2,
-        company_name: '카카오',
-        job_title: '백엔드 개발자',
-        question_text: 'Database 정규화가 무엇인지 설명하고, 1NF, 2NF, 3NF의 차이점을 설명해주세요.',
-        difficulty: 'hard',
-        likes_count: 18,
-        is_liked: false,
-        is_bookmarked: true,
-        created_at: '2024-01-20'
-      }
-    ];
 
-    setTimeout(() => {
-      setQuestions(mockQuestions);
+    try {
+      const response = await getQuestions({
+        job_id: jobId,
+        page: 1,
+        limit: 50 // 직무별 질문을 50개까지 표시
+      });
+
+      setQuestions(response.questions);
+    } catch (error) {
+      console.error('직무별 질문 로드 실패:', error);
+      setQuestions([]);
+    } finally {
       setQuestionsLoading(false);
-    }, 500);
+    }
   };
 
   const handleLike = async (questionId: number) => {
@@ -234,8 +153,7 @@ export function JobGrid({ onQuestionSelect, searchQuery, user }: JobGridProps) {
   };
 
   const filteredJobs = jobs.filter(job =>
-    job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    job.category.toLowerCase().includes(searchQuery.toLowerCase())
+    getJobNameInKorean(job.name).toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   const filteredQuestions = questions.filter(q =>
@@ -279,10 +197,9 @@ export function JobGrid({ onQuestionSelect, searchQuery, user }: JobGridProps) {
         {/* Job Header */}
         <div className="bg-white rounded-lg border p-6">
           <div className="flex items-center space-x-4">
-            <div className="text-4xl">{job?.icon}</div>
             <div>
-              <h2 className="text-2xl font-bold text-gray-900">{job?.title}</h2>
-              <p className="text-gray-600">{job?.category} 분야</p>
+              <h2 className="text-2xl font-bold text-gray-900">{getJobNameInKorean(job?.name || '')}</h2>
+              <p className="text-gray-600">면접 질문 {job?.question_count || 0}개</p>
             </div>
           </div>
         </div>
@@ -309,6 +226,9 @@ export function JobGrid({ onQuestionSelect, searchQuery, user }: JobGridProps) {
                     <div className="flex items-center space-x-3 mb-2">
                       <span className="text-sm text-blue-600 font-medium">
                         {question.company_name}
+                      </span>
+                      <span className="text-sm text-gray-600">
+                        {getJobNameInKorean(question.job_title)}
                       </span>
                       <span className={`px-2 py-1 rounded-full text-xs font-medium ${getDifficultyColor(question.difficulty)}`}>
                         {getDifficultyLabel(question.difficulty)}
@@ -387,18 +307,11 @@ export function JobGrid({ onQuestionSelect, searchQuery, user }: JobGridProps) {
             onClick={() => setSelectedJob(job.id)}
             className="bg-white rounded-xl border border-gray-200 p-6 cursor-pointer hover:shadow-lg hover:border-blue-300 transition-all duration-200 transform hover:-translate-y-1"
           >
-            {/* Job Icon & Title */}
-            <div className="flex items-start space-x-4 mb-4">
-              <div className="text-3xl">{job.icon}</div>
-              <div className="flex-1 min-w-0">
-                <h3 className="font-semibold text-gray-900 truncate">
-                  {job.title}
-                </h3>
-                <p className="text-sm text-gray-500 mb-2">{job.category}</p>
-                <span className={`px-2 py-1 rounded-full text-xs font-medium ${getDifficultyColor(job.avg_difficulty)}`}>
-                  평균 {getDifficultyLabel(job.avg_difficulty)}
-                </span>
-              </div>
+            {/* Job Title */}
+            <div className="mb-4">
+              <h3 className="font-semibold text-gray-900 text-lg mb-2">
+                {getJobNameInKorean(job.name)}
+              </h3>
             </div>
 
             {/* Stats */}
@@ -411,31 +324,6 @@ export function JobGrid({ onQuestionSelect, searchQuery, user }: JobGridProps) {
                 <span className="font-semibold text-blue-600">
                   {job.question_count}개
                 </span>
-              </div>
-              
-              <div className="flex items-center justify-between text-sm">
-                <div className="flex items-center text-green-600">
-                  <Users className="w-4 h-4 mr-1" />
-                  <span>채용 회사</span>
-                </div>
-                <span className="font-semibold text-green-600">
-                  {job.company_count}개
-                </span>
-              </div>
-            </div>
-
-            {/* Popular Companies */}
-            <div className="mt-4 pt-4 border-t border-gray-100">
-              <p className="text-xs text-gray-500 mb-2">주요 채용 회사</p>
-              <div className="flex flex-wrap gap-1">
-                {job.popular_companies.slice(0, 3).map((company, index) => (
-                  <span
-                    key={index}
-                    className="px-2 py-1 bg-gray-100 text-gray-600 rounded text-xs"
-                  >
-                    {company}
-                  </span>
-                ))}
               </div>
             </div>
 

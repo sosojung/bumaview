@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, MessageSquare, Heart, Eye, Calendar, User, Pin, TrendingUp, Search } from 'lucide-react';
-import { getPosts, createPost } from '../api/community';
+import { Plus, MessageSquare, Heart, Eye, Calendar, User, Pin, TrendingUp, Search, Check, X } from 'lucide-react';
+import { getPosts, createPost, moderatePost } from '../api/community';
 
 interface User {
   id: string;
@@ -13,6 +13,7 @@ interface Post {
   title: string;
   content: string;
   author: string;
+  author_id: string;
   created_at: string;
   views: number;
   likes: number;
@@ -49,11 +50,13 @@ export function CommunityBoard({ user }: CommunityBoardProps) {
         limit: 10
       });
 
-      setPosts(response.posts);
+      console.log('게시물 로드 성공:', response);
+      setPosts(response.posts || []);
     } catch (error) {
       console.error('게시물 로드 실패:', error);
       const errorMessage = error instanceof Error ? error.message : '게시물을 불러오는데 실패했습니다.';
-      alert(errorMessage);
+      console.error('에러 상세:', errorMessage);
+      // alert을 제거하고 콘솔에만 로그
       setPosts([]);
     } finally {
       setLoading(false);
@@ -71,12 +74,16 @@ export function CommunityBoard({ user }: CommunityBoardProps) {
     setLoading(true);
     try {
       // 실제 게시물 생성 API 호출
+      console.log('게시물 작성 시도:', { title: newPost.title, content: newPost.content, tags: newPost.tags });
+      
       await createPost({
         title: newPost.title,
         content: newPost.content,
         tags: newPost.tags
       });
 
+      console.log('게시물 작성 성공, 목록 새로고침 중...');
+      
       // 게시물 목록 새로고침
       await loadPosts();
 
@@ -86,6 +93,7 @@ export function CommunityBoard({ user }: CommunityBoardProps) {
     } catch (error) {
       console.error('게시물 작성 실패:', error);
       const errorMessage = error instanceof Error ? error.message : '게시물 작성에 실패했습니다.';
+      console.error('에러 상세:', errorMessage);
       alert(errorMessage);
     } finally {
       setLoading(false);
@@ -94,19 +102,48 @@ export function CommunityBoard({ user }: CommunityBoardProps) {
 
   const handleLike = async (postId: number) => {
     if (!user) return;
-    
-    setPosts(prev => prev.map(post => 
-      post.id === postId 
+
+    setPosts(prev => prev.map(post =>
+      post.id === postId
         ? { ...post, likes: post.likes + 1 }
         : post
     ));
   };
 
-  const filteredPosts = posts.filter(post =>
-    post.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    post.content.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    post.tags.some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+  const handleModerate = async (postId: number, approved: boolean) => {
+    if (!user || user.role !== 'admin') return;
+
+    try {
+      await moderatePost(postId, approved);
+
+      // 게시물 목록 새로고침
+      await loadPosts();
+
+      alert(approved ? '게시물이 승인되었습니다.' : '게시물이 거부되었습니다.');
+    } catch (error) {
+      console.error('모더레이션 실패:', error);
+      alert('모더레이션 처리에 실패했습니다.');
+    }
+  };
+
+  const filteredPosts = posts.filter(post => {
+    // 가시성 규칙:
+    // 1. 관리자는 모든 게시물을 볼 수 있음
+    // 2. 작성자 본인은 자기가 쓴 글을 볼 수 있음 (승인 대기 중이어도)
+    // 3. 일반 사용자는 승인된 게시물만 볼 수 있음
+    const isVisible =
+      user?.role === 'admin' ||
+      post.is_approved ||
+      (user && post.author_id === user.id);
+
+    // 검색 필터
+    const matchesSearch =
+      post.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      post.content.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      post.tags.some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase()));
+
+    return isVisible && matchesSearch;
+  });
 
   const sortedPosts = [...filteredPosts].sort((a, b) => {
     // Always show pinned posts first
@@ -148,11 +185,11 @@ export function CommunityBoard({ user }: CommunityBoardProps) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-4xl mx-auto space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">커뮤니티 게시판</h1>
+          <h1 className="text-3xl font-bold text-gray-900">커뮤니티 게시판</h1>
           <p className="text-gray-600 mt-1">
             면접 경험과 노하우를 공유해보세요
           </p>
@@ -186,7 +223,7 @@ export function CommunityBoard({ user }: CommunityBoardProps) {
 
         <select
           value={sortBy}
-          onChange={(e) => setSortBy(e.target.value as any)}
+          onChange={(e) => setSortBy(e.target.value as 'latest' | 'popular' | 'views')}
           className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
         >
           <option value="latest">최신순</option>
@@ -272,9 +309,40 @@ export function CommunityBoard({ user }: CommunityBoardProps) {
                 )}
               </div>
 
-              <div className="flex items-center space-x-2 text-sm text-gray-500">
-                <TrendingUp className="w-4 h-4" />
-                <span>인기 게시물</span>
+              <div className="flex items-center space-x-2">
+                {/* 관리자 전용 승인/거부 버튼 */}
+                {user?.role === 'admin' && !post.is_approved && (
+                  <div className="flex items-center space-x-2">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleModerate(post.id, true);
+                      }}
+                      className="flex items-center space-x-1 px-3 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm font-medium"
+                    >
+                      <Check className="w-4 h-4" />
+                      <span>승인</span>
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleModerate(post.id, false);
+                      }}
+                      className="flex items-center space-x-1 px-3 py-1.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium"
+                    >
+                      <X className="w-4 h-4" />
+                      <span>거부</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* 인기 게시물 표시 */}
+                {post.is_approved && (
+                  <div className="flex items-center space-x-2 text-sm text-gray-500">
+                    <TrendingUp className="w-4 h-4" />
+                    <span>인기 게시물</span>
+                  </div>
+                )}
               </div>
             </div>
           </div>

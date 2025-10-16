@@ -22,7 +22,8 @@ export function AuthModal({ onClose, onLogin }: AuthModalProps) {
     email: '',
     password: '',
     name: '',
-    confirmPassword: ''
+    confirmPassword: '',
+    role: 'user' as 'user' | 'admin'
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -67,8 +68,8 @@ export function AuthModal({ onClose, onLogin }: AuthModalProps) {
         const response = await login(formData.email, formData.password);
         onLogin(response.user);
       } else {
-        // 실제 회원가입 API 호출
-        await register(formData.email, formData.password, formData.name);
+        // 실제 회원가입 API 호출 (role 포함)
+        await register(formData.email, formData.password, formData.name, formData.role);
 
         // 회원가입 후 자동 로그인
         const loginResponse = await login(formData.email, formData.password);
@@ -114,10 +115,10 @@ export function AuthModal({ onClose, onLogin }: AuthModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center pd-6 z-50">
       <div className="bg-white rounded-lg w-full max-w-md mx-4 overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200">
+        <div className="flex items-center justify-between p-6">
           <h2 className="text-xl font-semibold text-gray-900">
             {isLogin ? '로그인' : '회원가입'}
           </h2>
@@ -131,36 +132,6 @@ export function AuthModal({ onClose, onLogin }: AuthModalProps) {
 
         {/* Content */}
         <div className="p-6">
-          {/* Social Login */}
-          <div className="space-y-3 mb-6">
-            <button
-              onClick={() => handleSocialLogin('google')}
-              disabled={loading}
-              className="w-full flex items-center justify-center space-x-2 px-4 py-3 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50"
-            >
-              <div className="w-5 h-5 bg-red-500 rounded"></div>
-              <span>Google로 계속하기</span>
-            </button>
-            
-            <button
-              onClick={() => handleSocialLogin('kakao')}
-              disabled={loading}
-              className="w-full flex items-center justify-center space-x-2 px-4 py-3 bg-yellow-400 text-gray-900 rounded-lg hover:bg-yellow-500 transition-colors disabled:opacity-50"
-            >
-              <div className="w-5 h-5 bg-gray-800 rounded"></div>
-              <span>카카오로 계속하기</span>
-            </button>
-          </div>
-
-          {/* Divider */}
-          <div className="relative mb-6">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-gray-300"></div>
-            </div>
-            <div className="relative flex justify-center text-sm">
-              <span className="px-2 bg-white text-gray-500">또는</span>
-            </div>
-          </div>
 
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -171,27 +142,44 @@ export function AuthModal({ onClose, onLogin }: AuthModalProps) {
             )}
 
             {!isLogin && (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  이름
-                </label>
-                <div className="relative">
-                  <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                  <input
-                    type="text"
-                    name="name"
-                    value={formData.name}
-                    onChange={handleChange}
-                    placeholder="이름을 입력하세요"
-                    className={`w-full pl-10 pr-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                      errors.name ? 'border-red-300' : 'border-gray-300'
-                    }`}
-                  />
+              <>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    이름
+                  </label>
+                  <div className="relative">
+                    <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                    <input
+                      type="text"
+                      name="name"
+                      value={formData.name}
+                      onChange={handleChange}
+                      placeholder="이름을 입력하세요"
+                      className={`w-full pl-10 pr-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                        errors.name ? 'border-red-300' : 'border-gray-300'
+                      }`}
+                    />
+                  </div>
+                  {errors.name && (
+                    <p className="mt-1 text-sm text-red-600">{errors.name}</p>
+                  )}
                 </div>
-                {errors.name && (
-                  <p className="mt-1 text-sm text-red-600">{errors.name}</p>
-                )}
-              </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    역할
+                  </label>
+                  <select
+                    name="role"
+                    value={formData.role}
+                    onChange={(e) => setFormData(prev => ({ ...prev, role: e.target.value as 'user' | 'admin' }))}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="user">일반 사용자</option>
+                    <option value="admin">관리자</option>
+                  </select>
+                </div>
+              </>
             )}
 
             <div>
@@ -291,21 +279,12 @@ export function AuthModal({ onClose, onLogin }: AuthModalProps) {
               onClick={() => {
                 setIsLogin(!isLogin);
                 setErrors({});
-                setFormData({ email: '', password: '', name: '', confirmPassword: '' });
+                setFormData({ email: '', password: '', name: '', confirmPassword: '', role: 'user' });
               }}
               className="text-blue-600 hover:text-blue-700 text-sm"
             >
               {isLogin ? '계정이 없으신가요? 회원가입' : '이미 계정이 있으신가요? 로그인'}
             </button>
-          </div>
-
-          {/* Demo Accounts */}
-          <div className="mt-4 p-3 bg-gray-50 rounded-lg">
-            <p className="text-xs text-gray-600 mb-2">테스트 계정:</p>
-            <div className="text-xs text-gray-500 space-y-1">
-              <div>일반 사용자: user@example.com / password</div>
-              <div>관리자: admin@example.com / password</div>
-            </div>
           </div>
         </div>
       </div>

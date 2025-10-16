@@ -1,5 +1,7 @@
 import React from 'react';
-import { Search, User, LogOut, Home, FileText, BarChart3, Users, Shield } from 'lucide-react';
+import { User, LogOut, Home, FileText, Users, Shield, FolderOpen } from 'lucide-react';
+
+type ViewType = 'main' | 'detail' | 'admin' | 'community' | 'mypage' | 'companies';
 
 interface User {
   id: string;
@@ -10,12 +12,10 @@ interface User {
 
 interface HeaderProps {
   user: User | null;
-  currentView: string;
-  onViewChange: (view: any) => void;
+  currentView: ViewType;
+  onViewChange: (view: ViewType) => void;
   onLogin: () => void;
   onLogout: () => void;
-  searchQuery: string;
-  onSearchChange: (query: string) => void;
 }
 
 export function Header({ 
@@ -23,9 +23,7 @@ export function Header({
   currentView, 
   onViewChange, 
   onLogin, 
-  onLogout,
-  searchQuery,
-  onSearchChange 
+  onLogout 
 }: HeaderProps) {
   return (
     <header className="bg-white shadow-sm border-b">
@@ -68,25 +66,25 @@ export function Header({
                 <Users className="w-4 h-4" />
                 <span>커뮤니티</span>
               </button>
+
+              {user && (
+                <button
+                  onClick={() => onViewChange('mypage')}
+                  className={`flex items-center space-x-1 px-3 py-2 rounded-lg transition-colors ${
+                    currentView === 'mypage' 
+                      ? 'bg-blue-50 text-blue-600' 
+                      : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  <FolderOpen className="w-4 h-4" />
+                  <span>마이페이지</span>
+                </button>
+              )}
             </nav>
           </div>
 
-          {/* Search Bar */}
-          <div className="flex-1 max-w-md mx-8">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-              <input
-                type="text"
-                placeholder="회사명, 직무, 질문 내용 검색..."
-                value={searchQuery}
-                onChange={(e) => onSearchChange(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              />
-            </div>
-          </div>
-
           {/* User Menu */}
-          <div className="flex items-center space-x-4">
+          <div className="flex items-center space-x-4 ml-auto">
             {user ? (
               <div className="flex items-center space-x-3">
                 {user.role === 'admin' && (
@@ -102,18 +100,6 @@ export function Header({
                     <span>관리자</span>
                   </button>
                 )}
-                
-                <button
-                  onClick={() => onViewChange('dashboard')}
-                  className={`flex items-center space-x-1 px-3 py-2 rounded-lg transition-colors ${
-                    currentView === 'dashboard' 
-                      ? 'bg-green-50 text-green-600' 
-                      : 'text-gray-600 hover:text-gray-900'
-                  }`}
-                >
-                  <BarChart3 className="w-4 h-4" />
-                  <span>대시보드</span>
-                </button>
 
                 <div className="flex items-center space-x-2">
                   <div className="flex items-center space-x-1 text-gray-700">

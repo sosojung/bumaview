@@ -1,11 +1,18 @@
-import React, { useState, useEffect } from 'react';
-import { X, Plus, FolderPlus, Check, Folder } from 'lucide-react';
-import { createFolder, addQuestionToFolder, getFolders } from '../api/user';
+import { useState, useEffect } from 'react';
+import { X, FolderPlus, Folder, Square, CheckSquare } from 'lucide-react';
+import {
+  createFolder,
+  addQuestionToFolder,
+  getFolders,
+  removeQuestionFromFolder,
+  getQuestionFolders
+} from '../api/user';
 
-interface Folder {
-  id: number;
+interface FolderData {
+  folder_id: number;
   name: string;
-  is_shared: boolean;
+  description: string | null;
+  is_public: boolean;
   question_count: number;
   created_at: string;
 }
@@ -17,16 +24,12 @@ interface FolderModalProps {
 }
 
 export function FolderModal({ questionId, onClose, onSave }: FolderModalProps) {
-  const [folders, setFolders] = useState<Folder[]>([]);
+  const [folders, setFolders] = useState<FolderData[]>([]);
   const [selectedFolders, setSelectedFolders] = useState<number[]>([]);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [isShared, setIsShared] = useState(false);
   const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    loadFolders();
-  }, []);
 
   const loadFolders = async () => {
     setLoading(true);
@@ -36,18 +39,24 @@ export function FolderModal({ questionId, onClose, onSave }: FolderModalProps) {
       const response = await getFolders();
       setFolders(response.folders);
 
-      // TODO: 현재 질문이 어떤 폴더에 포함되어 있는지 확인하는 API가 필요
-      // 임시로 빈 배열로 설정
-      setSelectedFolders([]);
+      // 현재 질문이 어떤 폴더에 포함되어 있는지 확인
+      const questionFoldersResponse = await getQuestionFolders(questionId);
+      setSelectedFolders(questionFoldersResponse.folder_ids);
     } catch (error) {
       console.error('폴더 로드 실패:', error);
       const errorMessage = error instanceof Error ? error.message : '폴더를 불러오는데 실패했습니다.';
       alert(errorMessage);
       setFolders([]);
+      setSelectedFolders([]);
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadFolders();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleToggleFolder = async (folderId: number) => {
     const isCurrentlySelected = selectedFolders.includes(folderId);
@@ -58,8 +67,8 @@ export function FolderModal({ questionId, onClose, onSave }: FolderModalProps) {
         await addQuestionToFolder(folderId, questionId);
         setSelectedFolders(prev => [...prev, folderId]);
       } else {
-        // TODO: 폴더에서 질문 제거 API가 명세에 없음
-        // 임시로 로컬 상태만 업데이트
+        // 폴더에서 질문 제거
+        await removeQuestionFromFolder(folderId, questionId);
         setSelectedFolders(prev => prev.filter(id => id !== folderId));
       }
     } catch (error) {
@@ -76,16 +85,19 @@ export function FolderModal({ questionId, onClose, onSave }: FolderModalProps) {
       // 실제 폴더 생성 API 호출
       const response = await createFolder(newFolderName, isShared);
 
-      // 생성된 폴더에 현재 질문 추가
-      await addQuestionToFolder(response.folder_id, questionId);
-
       // 폴더 목록 다시 로드
       await loadFolders();
+
+      // 생성된 폴더 자동 선택 (체크박스 체크됨)
+      setSelectedFolders(prev => [...prev, response.folder_id]);
+
+      // 생성된 폴더에 현재 질문 추가
+      await addQuestionToFolder(response.folder_id, questionId);
 
       setNewFolderName('');
       setIsShared(false);
       setShowCreateForm(false);
-      alert('폴더가 생성되었습니다!');
+      alert('폴더가 생성되고 질문이 추가되었습니다!');
     } catch (error) {
       console.error('폴더 생성 실패:', error);
       const errorMessage = error instanceof Error ? error.message : '폴더 생성에 실패했습니다.';
@@ -199,26 +211,36 @@ export function FolderModal({ questionId, onClose, onSave }: FolderModalProps) {
                 </div>
               ) : (
                 folders.map((folder) => {
-                  const isSelected = selectedFolders.includes(folder.id);
+                  const isSelected = selectedFolders.includes(folder.folder_id);
                   return (
-                    <button
-                      key={folder.id}
-                      onClick={() => handleToggleFolder(folder.id)}
-                      className={`w-full p-4 border rounded-lg text-left transition-all ${
+                    <div
+                      key={folder.folder_id}
+                      onClick={() => handleToggleFolder(folder.folder_id)}
+                      className={`w-full p-4 border rounded-lg cursor-pointer transition-all ${
                         isSelected
                           ? 'border-blue-500 bg-blue-50'
                           : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
                       }`}
                     >
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1">
+                      <div className="flex items-start space-x-3">
+                        {/* 체크박스 */}
+                        <div className="flex-shrink-0 mt-0.5">
+                          {isSelected ? (
+                            <CheckSquare className="w-5 h-5 text-blue-600" />
+                          ) : (
+                            <Square className="w-5 h-5 text-gray-400" />
+                          )}
+                        </div>
+
+                        {/* 폴더 정보 */}
+                        <div className="flex-1 min-w-0">
                           <div className="flex items-center space-x-2 mb-1">
-                            <Folder className={`w-4 h-4 ${isSelected ? 'text-blue-600' : 'text-gray-400'}`} />
-                            <h3 className={`font-medium ${isSelected ? 'text-blue-900' : 'text-gray-900'}`}>
+                            <Folder className={`w-4 h-4 flex-shrink-0 ${isSelected ? 'text-blue-600' : 'text-gray-400'}`} />
+                            <h3 className={`font-medium truncate ${isSelected ? 'text-blue-900' : 'text-gray-900'}`}>
                               {folder.name}
                             </h3>
-                            {folder.is_shared && (
-                              <span className="px-2 py-0.5 bg-green-100 text-green-700 rounded text-xs">
+                            {folder.is_public && (
+                              <span className="px-2 py-0.5 bg-green-100 text-green-700 rounded text-xs flex-shrink-0">
                                 공개
                               </span>
                             )}
@@ -227,16 +249,8 @@ export function FolderModal({ questionId, onClose, onSave }: FolderModalProps) {
                             {folder.question_count}개의 질문
                           </p>
                         </div>
-                        
-                        {isSelected && (
-                          <div className="flex-shrink-0 ml-3">
-                            <div className="w-6 h-6 bg-blue-600 rounded-full flex items-center justify-center">
-                              <Check className="w-4 h-4 text-white" />
-                            </div>
-                          </div>
-                        )}
                       </div>
-                    </button>
+                    </div>
                   );
                 })
               )}
@@ -246,9 +260,18 @@ export function FolderModal({ questionId, onClose, onSave }: FolderModalProps) {
 
         {/* Footer */}
         <div className="p-6 border-t border-gray-200">
+          <div className="mb-3 text-center text-sm text-gray-600">
+            {selectedFolders.length > 0 ? (
+              <span>
+                <span className="font-semibold text-blue-600">{selectedFolders.length}개</span>의 폴더에 저장됨
+              </span>
+            ) : (
+              <span className="text-gray-400">선택된 폴더가 없습니다</span>
+            )}
+          </div>
           <button
             onClick={handleSave}
-            className="w-full px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            className="w-full px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
           >
             완료
           </button>

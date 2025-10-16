@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { MessageSquare, Heart, Calendar, Filter, ArrowLeft, FolderPlus } from 'lucide-react';
+import { MessageSquare, Heart, Calendar, FolderPlus, X, Search } from 'lucide-react';
 import { FolderModal } from './FolderModal';
 import { getQuestions } from '../api/questions';
-import { likeQuestion } from '../api/user';
+import { likeQuestion, getJobs, getCompanies } from '../api/user';
+import { getJobNameInKorean } from '../utils/jobMapping';
 
 interface Question {
   id: number;
@@ -10,10 +11,19 @@ interface Question {
   company_name: string;
   job_title: string;
   question_text: string;
-  difficulty: 'easy' | 'medium' | 'hard';
   likes_count: number;
   is_liked?: boolean;
   created_at: string;
+}
+
+interface Job {
+  id: number;
+  name: string;
+}
+
+interface Company {
+  id: number;
+  name: string;
 }
 
 interface User {
@@ -24,26 +34,71 @@ interface User {
 interface QuestionListProps {
   companyId: number | null;
   onQuestionSelect: (questionId: number) => void;
-  searchQuery: string;
   user: User | null;
 }
 
-export function QuestionList({ companyId, onQuestionSelect, searchQuery, user }: QuestionListProps) {
+export function QuestionList({ companyId, onQuestionSelect, user }: QuestionListProps) {
   const [questions, setQuestions] = useState<Question[]>([]);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isInitialLoad, setIsInitialLoad] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
   const [filters, setFilters] = useState({
     year: '',
-    job: '',
-    difficulty: ''
+    company_id: '',
+    job_id: ''
   });
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [showFolderModal, setShowFolderModal] = useState(false);
   const [selectedQuestionForFolder, setSelectedQuestionForFolder] = useState<number | null>(null);
 
+  // 직무 목록 로드
   useEffect(() => {
-    loadQuestions();
-  }, [companyId, filters, currentPage, searchQuery]);
+    const loadJobs = async () => {
+      try {
+        const response = await getJobs();
+        
+        // 직무 목록 정렬: 프론트엔드(front) -> 나머지 -> 백엔드(back)
+        const sortedJobs = [...response.jobs].sort((a, b) => {
+          const aName = a.name.toLowerCase();
+          const bName = b.name.toLowerCase();
+          
+          // 프론트엔드 관련 직무를 최우선
+          if (aName.includes('front') && !bName.includes('front')) return -1;
+          if (!aName.includes('front') && bName.includes('front')) return 1;
+          
+          // 백엔드 관련 직무를 최하위
+          if (aName.includes('back') && !bName.includes('back')) return 1;
+          if (!aName.includes('back') && bName.includes('back')) return -1;
+          
+          // 나머지는 ID 순서
+          return a.id - b.id;
+        });
+        
+        setJobs(sortedJobs);
+      } catch (error) {
+        console.error('직무 목록 로드 실패:', error);
+      }
+    };
+
+    loadJobs();
+  }, []);
+
+  // 회사 목록 로드
+  useEffect(() => {
+    const loadCompanies = async () => {
+      try {
+        const response = await getCompanies();
+        setCompanies(response.companies.map(c => ({ id: c.id, name: c.name })));
+      } catch (error) {
+        console.error('회사 목록 로드 실패:', error);
+      }
+    };
+
+    loadCompanies();
+  }, []);
 
   const loadQuestions = async () => {
     setLoading(true);
@@ -53,9 +108,8 @@ export function QuestionList({ companyId, onQuestionSelect, searchQuery, user }:
       const response = await getQuestions({
         keyword: searchQuery,
         year: filters.year ? parseInt(filters.year) : undefined,
-        company_id: companyId || undefined,
-        // 주의: job_id는 백엔드에서 직무 ID를 제공해야 함
-        // 현재는 job_title 문자열로 필터링하므로 백엔드와 조율 필요
+        company_id: filters.company_id ? parseInt(filters.company_id) : (companyId || undefined),
+        job_id: filters.job_id ? parseInt(filters.job_id) : undefined,
         page: currentPage,
         limit: 10,
       });
@@ -71,8 +125,14 @@ export function QuestionList({ companyId, onQuestionSelect, searchQuery, user }:
       setTotalPages(1);
     } finally {
       setLoading(false);
+      setIsInitialLoad(false); // 첫 로딩 완료
     }
   };
+
+  useEffect(() => {
+    loadQuestions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyId, filters, currentPage, searchQuery]);
 
   const handleLike = async (questionId: number) => {
     if (!user) return;
@@ -104,25 +164,32 @@ export function QuestionList({ companyId, onQuestionSelect, searchQuery, user }:
     setShowFolderModal(true);
   };
 
-  const getDifficultyColor = (difficulty: string) => {
-    switch (difficulty) {
-      case 'easy': return 'text-green-600 bg-green-50';
-      case 'medium': return 'text-yellow-600 bg-yellow-50';
-      case 'hard': return 'text-red-600 bg-red-50';
-      default: return 'text-gray-600 bg-gray-50';
-    }
+  const handleResetFilters = () => {
+    setFilters({
+      year: '',
+      company_id: '',
+      job_id: ''
+    });
+    setSearchQuery('');
+    setCurrentPage(1);
   };
 
-  const getDifficultyLabel = (difficulty: string) => {
-    switch (difficulty) {
-      case 'easy': return '쉬움';
-      case 'medium': return '보통';
-      case 'hard': return '어려움';
-      default: return '알 수 없음';
-    }
+  // 필터 변경 시 페이지를 1로 리셋
+  const handleFilterChange = (filterKey: keyof typeof filters, value: string) => {
+    setFilters(prev => ({ ...prev, [filterKey]: value }));
+    setCurrentPage(1); // 필터 변경 시 항상 첫 페이지로
   };
 
-  if (loading) {
+  // 검색어 변경 시 페이지를 1로 리셋
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    setCurrentPage(1);
+  };
+
+  const hasActiveFilters = filters.year || filters.company_id || filters.job_id || searchQuery;
+
+  // 초기 로딩 시에만 스켈레톤 표시
+  if (isInitialLoad && loading) {
     return (
       <div className="space-y-6">
         <div className="h-8 bg-gray-200 rounded w-64 animate-pulse"></div>
@@ -158,55 +225,110 @@ export function QuestionList({ companyId, onQuestionSelect, searchQuery, user }:
             총 {questions.length}개의 질문
           </p>
         </div>
-
-        <button className="flex items-center space-x-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50">
-          <Filter className="w-4 h-4" />
-          <span>필터</span>
-        </button>
       </div>
 
       {/* Filters */}
       <div className="bg-white rounded-lg border p-4">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <select
-            value={filters.year}
-            onChange={(e) => setFilters(prev => ({ ...prev, year: e.target.value }))}
-            className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="">전체 연도</option>
-            <option value="2024">2024년</option>
-            <option value="2023">2023년</option>
-            <option value="2022">2022년</option>
-          </select>
+        <div className="grid grid-cols-1 gap-4">
+          {/* 검색창 */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              키워드 검색
+            </label>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+              <input
+                type="text"
+                placeholder="질문 내용 검색..."
+                value={searchQuery}
+                onChange={(e) => handleSearchChange(e.target.value)}
+                className="pl-10 pr-4 py-2 w-full border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </div>
 
-          <select
-            value={filters.job}
-            onChange={(e) => setFilters(prev => ({ ...prev, job: e.target.value }))}
-            className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="">전체 직무</option>
-            <option value="백엔드 개발자">백엔드 개발자</option>
-            <option value="프론트엔드 개발자">프론트엔드 개발자</option>
-            <option value="데이터 사이언티스트">데이터 사이언티스트</option>
-            <option value="DevOps 엔지니어">DevOps 엔지니어</option>
-            <option value="UI/UX 디자이너">UI/UX 디자이너</option>
-          </select>
+          {/* 필터들 */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                연도
+              </label>
+              <select
+                value={filters.year}
+                onChange={(e) => handleFilterChange('year', e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">전체 연도</option>
+                <option value="2025">2025년</option>
+                <option value="2024">2024년</option>
+                <option value="2023">2023년</option>
+              </select>
+            </div>
 
-          <select
-            value={filters.difficulty}
-            onChange={(e) => setFilters(prev => ({ ...prev, difficulty: e.target.value }))}
-            className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="">전체 난이도</option>
-            <option value="easy">쉬움</option>
-            <option value="medium">보통</option>
-            <option value="hard">어려움</option>
-          </select>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                회사
+              </label>
+              <select
+                value={filters.company_id}
+                onChange={(e) => handleFilterChange('company_id', e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">전체 회사</option>
+                {companies.map((company) => (
+                  <option key={company.id} value={company.id}>
+                    {company.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                직무
+              </label>
+              <select
+                value={filters.job_id}
+                onChange={(e) => handleFilterChange('job_id', e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">전체 직무</option>
+                {jobs.map((job) => (
+                  <option key={job.id} value={job.id}>
+                    {getJobNameInKorean(job.name)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
         </div>
+
+        {/* 초기화 버튼 */}
+        {hasActiveFilters && (
+          <div className="mt-4 flex justify-end">
+            <button
+              onClick={handleResetFilters}
+              className="flex items-center space-x-1 px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+            >
+              <X className="w-4 h-4" />
+              <span>필터 초기화</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Questions List */}
-      <div className="space-y-4">
+      <div className="space-y-4 relative">
+        {/* 로딩 오버레이 (필터 변경 시) */}
+        {loading && !isInitialLoad && (
+          <div className="absolute inset-0 bg-white/60 backdrop-blur-sm flex items-center justify-center z-10 rounded-lg">
+            <div className="flex flex-col items-center space-y-2">
+              <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+              <span className="text-sm text-gray-600">질문을 불러오는 중...</span>
+            </div>
+          </div>
+        )}
+
         {questions.map((question) => (
           <div
             key={question.id}
@@ -218,9 +340,6 @@ export function QuestionList({ companyId, onQuestionSelect, searchQuery, user }:
                 <div className="flex items-center space-x-3 mb-2">
                   <span className="text-sm text-blue-600 font-medium">
                     {question.year}년 • {question.job_title}
-                  </span>
-                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${getDifficultyColor(question.difficulty)}`}>
-                    {getDifficultyLabel(question.difficulty)}
                   </span>
                 </div>
                 <h3 className="text-lg font-medium text-gray-900 mb-2 leading-relaxed">

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Building2, MapPin, TrendingUp, Users } from 'lucide-react';
-import { ImageWithFallback } from './figma/ImageWithFallback';
+import { CompanyAvatar } from './CompanyAvatar';
 import { getCompanies } from '../api/user';
 
 interface Company {
@@ -16,13 +16,13 @@ interface Company {
 
 interface CompanyGridProps {
   onCompanySelect: (companyId: number) => void;
-  searchQuery: string;
 }
 
-export function CompanyGrid({ onCompanySelect, searchQuery }: CompanyGridProps) {
+export function CompanyGrid({ onCompanySelect }: CompanyGridProps) {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [sortBy, setSortBy] = useState<'name' | 'questions_count' | 'recent'>('questions_count');
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     const loadCompanies = async () => {
@@ -103,7 +103,7 @@ export function CompanyGrid({ onCompanySelect, searchQuery }: CompanyGridProps) 
         
         <select
           value={sortBy}
-          onChange={(e) => setSortBy(e.target.value as any)}
+          onChange={(e) => setSortBy(e.target.value as 'name' | 'questions_count' | 'recent')}
           className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
         >
           <option value="questions_count">질문 많은 순</option>
@@ -121,23 +121,16 @@ export function CompanyGrid({ onCompanySelect, searchQuery }: CompanyGridProps) 
             className="bg-white rounded-xl border border-gray-200 p-6 cursor-pointer hover:shadow-lg hover:border-blue-300 transition-all duration-200 transform hover:-translate-y-1"
           >
             {/* Company Logo & Name */}
-            <div className="flex items-start space-x-4 mb-4">
-              <div className="w-16 h-16 bg-gray-100 rounded-lg overflow-hidden flex-shrink-0">
-                <ImageWithFallback
-                  src={company.logo}
-                  alt={`${company.name} 로고`}
-                  className="w-full h-full object-cover"
-                />
-              </div>
+            <div className="flex items-center space-x-4 mb-4">
+              <CompanyAvatar 
+                companyName={company.name}
+                logoUrl={company.logo}
+                size="md"
+              />
               <div className="flex-1 min-w-0">
                 <h3 className="font-semibold text-gray-900 truncate">
                   {company.name}
                 </h3>
-                <p className="text-sm text-gray-500 mb-2">{company.industry}</p>
-                <div className="flex items-center text-xs text-gray-400">
-                  <MapPin className="w-3 h-3 mr-1" />
-                  <span>{company.location}</span>
-                </div>
               </div>
             </div>
 
@@ -162,21 +155,17 @@ export function CompanyGrid({ onCompanySelect, searchQuery }: CompanyGridProps) 
                   {company.job_count}개
                 </span>
               </div>
-
-              <div className="flex items-center justify-between text-sm">
-                <div className="flex items-center text-purple-600">
-                  <TrendingUp className="w-4 h-4 mr-1" />
-                  <span>기업 규모</span>
-                </div>
-                <span className="font-semibold text-purple-600">
-                  {company.size}
-                </span>
-              </div>
             </div>
 
             {/* Action Button */}
             <div className="mt-4 pt-4 border-t border-gray-100">
-              <button className="w-full bg-blue-50 text-blue-600 py-2 rounded-lg hover:bg-blue-100 transition-colors text-sm font-medium">
+              <button 
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onCompanySelect(company.id);
+                }}
+                className="w-full bg-blue-50 text-blue-600 py-2 rounded-lg hover:bg-blue-100 transition-colors text-sm font-medium"
+              >
                 질문 보기
               </button>
             </div>
